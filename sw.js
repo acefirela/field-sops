@@ -1,5 +1,5 @@
-// ACE Field SOPs service worker. Built 2046664a3aa6.
-const SHELL = "ace-shell-2046664a3aa6";
+// ACE Field SOPs service worker. Built 2345edd0d444.
+const SHELL = "ace-shell-2345edd0d444";
 const AUDIO = "ace-audio-20f2e33153";
 const FONTS = "ace-fonts";
 const CORE = ["./", "index.html", "data.enc", "access.json", "manifest.webmanifest",
@@ -44,7 +44,7 @@ async function cacheFirst(req) {
   if (res.ok || res.type === "opaque") cache.put(req, res.clone());
   return res;
 }
-// Audio: keep every clip that has been played or saved, and answer the player's byte-range
+// Audio and video: keep every clip that has been played or saved, and answer the player's byte-range
 // requests from the saved copy so clips play with no signal.
 async function audio(req) {
   const cache = await caches.open(AUDIO);

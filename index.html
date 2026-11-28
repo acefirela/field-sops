@@ -98,6 +98,14 @@ svg { display: block; }
 .sop-head h1 { font-family: var(--font-display); font-weight: 700; font-size: 38px; line-height: 1.02; text-wrap: balance; }
 .btn-main { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; border: 0; border-radius: 12px; background: var(--red); color: var(--on-red); font-weight: 600; font-size: 18px; padding: 10px 16px; }
 .btn-main:active { filter: brightness(.92); }
+.vid-btn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; border: 1.5px solid var(--red-text); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 10px 14px; text-align: left; }
+.vid-btn:active { background: var(--red-soft); }
+.vid-btn:disabled { opacity: .85; }
+.vid-btn .pl { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--red); color: var(--on-red); display: grid; place-items: center; }
+.vid-btn b { display: block; font-weight: 600; font-size: 18px; line-height: 1.2; }
+.vid-btn .s { display: block; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.vid video { display: block; width: 100%; max-height: 76vh; border-radius: 12px; background: #000; }
+.vid-msg { margin: 8px 0 0; font-size: 15px; color: var(--red-text); font-weight: 500; }
 .toc { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .toc button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 14px; border: 0; border-top: 1px solid var(--line); background: transparent; text-align: left; }
 .toc li:first-child button { border-top: 0; }
@@ -263,13 +271,15 @@ body.has-player .parts, body.has-player .home-list { padding-bottom: 190px; }
     { id: "sop5", kind: "test", jobs: 51, en: "Retest After Repairs", es: "Reprueba después de reparaciones" },
     { id: "sop6", kind: "repair", jobs: 105, en: "Sprinkler Leak, Emergency Call and Head Replacement", es: "Fuga de rociadores, llamada de emergencia y cambio de cabezas" }
   ];
+  // One short explainer video per SOP and language (seconds). Stored locked in video/sopN-xx.bin.
+  var VID = {"sop1":{"en":73,"es":83},"sop2":{"en":78,"es":86},"sop3":{"en":78,"es":87},"sop4":{"en":64,"es":76},"sop5":{"en":59,"es":62},"sop6":{"en":71,"es":77}};
   var T = {
     en: {
       title: "Field SOPs", lead: "Read or listen to the procedure before you go to the job.",
       draftB: "Draft", draft: "Not approved for field use until a lead tester reviews it.",
       tests: "Testing", repairs: "Repairs", test: "Test", repair: "Repair",
       jobs: " jobs last year", min: " min", all: "All SOPs", listen: "Listen", pause: "Pause",
-      fromStart: "Listen from the start", problem: "Problem", todo: "What to do",
+      fromStart: "Listen from the start", vidTitle: "Watch the video", vidSub: "Animated walk-through", vidLoad: "Loading the video…", vidFail: "The video did not load. Check your signal and try again.", problem: "Problem", todo: "What to do",
       loading: "Loading the procedure…", failed: "The procedure did not load. Check your connection and open the page again.",
       phoneVoice: "Phone voice", pos: "Position", prev: "Previous part", next: "Next part", stop: "Stop", speed: "Speed", play: "Play",
       lockTitle: "Enter the crew code", lockLead: "Ask your supervisor for the 4-digit code. You enter it once on this phone.",
@@ -290,7 +300,7 @@ body.has-player .parts, body.has-player .home-list { padding-bottom: 190px; }
       draftB: "Borrador", draft: "No está aprobado para uso en campo hasta que lo revise un probador líder.",
       tests: "Pruebas", repairs: "Reparaciones", test: "Prueba", repair: "Reparación",
       jobs: " trabajos el año pasado", min: " min", all: "Todos", listen: "Escuchar", pause: "Pausa",
-      fromStart: "Escuchar desde el inicio", problem: "Problema", todo: "Qué hacer",
+      fromStart: "Escuchar desde el inicio", vidTitle: "Ver el video", vidSub: "Recorrido animado", vidLoad: "Cargando el video…", vidFail: "El video no cargó. Revise su señal e intente otra vez.", problem: "Problema", todo: "Qué hacer",
       loading: "Cargando el procedimiento…", failed: "El procedimiento no cargó. Revise su conexión y abra la página otra vez.",
       phoneVoice: "Voz del teléfono", pos: "Posición", prev: "Parte anterior", next: "Parte siguiente", stop: "Detener", speed: "Velocidad", play: "Reproducir",
       lockTitle: "Escriba el código del equipo", lockLead: "Pida a su supervisor el código de 4 dígitos. Se escribe una sola vez en este teléfono.",
@@ -722,6 +732,54 @@ body.has-player .parts, body.has-player .home-list { padding-bottom: 190px; }
     return "";
   }
 
+  /* ---------- explainer video ---------- */
+  var vidUrl = null, vidTok = 0;
+  function vidLine(id) { return clock(VID[id][lang]) + " · " + T[lang].vidSub; }
+  function vidCard(id) {
+    if (!ENC() || !VID[id]) return "";
+    return '<div class="vid" id="vidBox"><button type="button" class="vid-btn" data-vid="' + id + '"><span class="pl">' + ICON.play + '</span><span><b>' + T[lang].vidTitle + '</b><span class="s">' + vidLine(id) + '</span></span></button></div>';
+  }
+  function vidDrop() {
+    vidTok++;
+    var v = $("vidEl"); if (v) { try { v.pause(); } catch (e) {} v.removeAttribute("src"); }
+    if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; }
+  }
+  // The video is downloaded (or taken from the phone's saved copy), unlocked with the crew code, and played from memory.
+  function playVideo(id) {
+    var box = $("vidBox"), t = T[lang]; if (!box || !VID[id]) return;
+    var btn = box.querySelector(".vid-btn"), sub = box.querySelector(".s"), old = box.querySelector(".vid-msg"), tok = ++vidTok;
+    if (old) box.removeChild(old);
+    if (btn) btn.disabled = true; if (sub) sub.textContent = t.vidLoad;
+    if (cur) stop();
+    fetch("video/" + id + "-" + lang + ".bin").then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      var total = parseInt(r.headers.get("content-length"), 10) || 0;
+      if (!total || !r.body || !r.body.getReader) return r.arrayBuffer();
+      var rd = r.body.getReader(), chunks = [], got = 0;
+      var pump = function () {
+        return rd.read().then(function (x) {
+          if (x.done) { var u = new Uint8Array(got), o = 0; for (var i = 0; i < chunks.length; i++) { u.set(chunks[i], o); o += chunks[i].length; } return u.buffer; }
+          chunks.push(x.value); got += x.value.length;
+          if (tok === vidTok && sub) sub.textContent = t.vidLoad + " " + Math.min(99, Math.round(got / total * 100)) + "%";
+          return pump();
+        });
+      };
+      return pump();
+    }).then(decrypt).then(function (b) {
+      if (tok !== vidTok || !$("vidBox")) return;
+      vidUrl = URL.createObjectURL(new Blob([b], { type: "video/mp4" }));
+      box.innerHTML = '<video id="vidEl" controls playsinline preload="auto"></video>';
+      var v = $("vidEl");
+      v.addEventListener("play", function () { if (cur) stop(); });
+      v.src = vidUrl;
+      var p = v.play(); if (p && p.catch) p.catch(function () {});
+    }).catch(function () {
+      if (tok !== vidTok || !$("vidBox")) return;
+      if (btn) btn.disabled = false; if (sub) sub.textContent = vidLine(id);
+      var m = document.createElement("p"); m.className = "vid-msg"; m.textContent = t.vidFail; box.appendChild(m);
+    });
+  }
+
   function renderSop(id) {
     var t = T[lang], x = INDEX.filter(function (r) { return r.id === id; })[0], s = sopData(id), h = "";
     h += '<div class="bar"><div class="wrap"><a class="back" href="#home">' + ICON.back + '<span>' + t.all + '</span></a>' + langSwitch() + '</div></div>';
@@ -729,6 +787,7 @@ body.has-player .parts, body.has-player .home-list { padding-bottom: 190px; }
     if (!s) { h += '<p class="state">' + (loadFailed ? t.failed : t.loading) + '</p></div></main>'; app.innerHTML = h; return; }
     var ps = s[lang].parts, canHear = synth || ps.some(function (p) { return p.audio; }), m = minutes(id), i;
     if (canHear) h += '<button type="button" class="btn-main" data-play="0" data-main="1">' + ICON.play + '<span>' + t.fromStart + (m ? ' · ' + m + t.min : '') + '</span></button>';
+    h += vidCard(id);
     h += '<ol class="toc">';
     for (i = 0; i < ps.length; i++) h += '<li><button type="button" data-go="' + i + '"><span class="n">' + (i + 1) + '</span><span class="h">' + esc(ps[i].h) + '</span>' + (ps[i].dur ? '<span class="d">' + clock(ps[i].dur) + '</span>' : '') + '</button></li>';
     h += '</ol></div><div class="wrap parts">';
@@ -753,6 +812,7 @@ body.has-player .parts, body.has-player .home-list { padding-bottom: 190px; }
     var hit = INDEX.filter(function (r) { return r.id === h; })[0];
     var next = hit ? hit.id : "home";
     if (cur && cur.id !== next) stop();
+    vidDrop();
     var changed = next !== viewId;
     viewId = next;
     document.documentElement.lang = lang;
@@ -802,6 +862,7 @@ body.has-player .parts, body.has-player .home-list { padding-bottom: 190px; }
   function start(i) {
     var id = viewId; if (!sopData(id)) return;
     silence();
+    var vEl = $("vidEl"); if (vEl) { try { vEl.pause(); } catch (e) {} }
     cur = { id: id, i: i, mode: null, playing: true, si: 0, token: null };
     var p = parts()[i];
     if (p.audio && ENC()) {
@@ -932,11 +993,12 @@ body.has-player .parts, body.has-player .home-list { padding-bottom: 190px; }
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
-    var el = e.target.closest ? e.target.closest("[data-lang],[data-play],[data-go],[data-key],[data-retry],[data-off],[data-install],[data-noinstall]") : null;
+    var el = e.target.closest ? e.target.closest("[data-lang],[data-play],[data-go],[data-vid],[data-key],[data-retry],[data-off],[data-install],[data-noinstall]") : null;
     if (!el) return;
     if (el.hasAttribute("data-install")) { doInstall(); return; }
     if (el.hasAttribute("data-noinstall")) { noInstall = true; store("sop-noinstall", "1"); paintInst(); return; }
     if (el.hasAttribute("data-off")) { saveAudio(lang); return; }
+    if (el.hasAttribute("data-vid")) { playVideo(el.getAttribute("data-vid")); return; }
     if (el.hasAttribute("data-key")) { pressKey(el.getAttribute("data-key")); return; }
     if (el.hasAttribute("data-retry")) { loadAccess(); return; }
     if (el.hasAttribute("data-lang")) {
